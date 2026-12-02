@@ -28,7 +28,7 @@ h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:16px 8px;color:#fff;min-height:54px;cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--wo);outline-offset:2px}
-.bwo{background:var(--wo)}.bp{background:var(--pause)}
+.bwo{background:var(--wo)}.bp{background:var(--pause)}.brp{background:#8a5a2b;grid-column:1/3}
 .bt{background:#4a5fc1;grid-column:1/3}
 .th{color:var(--thv)}
 .bs{background:var(--stop);grid-column:1/3}
@@ -39,13 +39,15 @@ input[type=time]{width:auto}
 .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .state{font-weight:700;margin:2px 0 8px}
 .tag{font-size:13px;font-weight:700}
-.wo{color:var(--wo)}.pa{color:var(--pause)}
+.wo{color:var(--wo)}.pa{color:var(--pause)}.re{color:#a8641c}
 .entry{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .entry:last-child{border-bottom:0}
 .entry button{padding:6px 10px;min-height:36px;color:var(--mute);background:transparent;border:1px solid var(--line)}
 .gauge{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
 .gauge i{display:block;height:100%;background:var(--wo);width:0}
 .warn{color:var(--bad);font-weight:700;font-size:14px;margin-bottom:8px}
+.bend{background:var(--ink);color:var(--bg);width:100%}
+button:disabled{opacity:.4;cursor:default}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 textarea{height:110px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
 </style>
@@ -63,6 +65,8 @@ textarea{height:110px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
     <input type="time" id="arr">
   </div>
   <div class="warn" id="old" hidden></div>
+  <div class="acts"><button class="bend" id="bEND">Terminer la journée</button></div>
+  <div class="mute" id="endMsg" hidden style="margin-top:8px"></div>
 </div>
 
 <div class="card">
@@ -74,7 +78,9 @@ textarea{height:110px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
   <div class="btns">
     <button class="bwo" id="bWO">Démarrer WO</button>
     <button class="bp" id="bPA">Démarrer pause</button>
-    <button class="bt" id="bTH">Démarrer THV (séance, formation…)</button>
+    <button class="brp" id="bRE">Démarrer repas</button>
+    <div style="grid-column:1/3;display:flex;gap:8px"><input id="thvMin" type="text" inputmode="numeric" placeholder="THV (min)" aria-label="Durée du THV en minutes" style="flex:0 0 36%;min-width:0"><input id="thvMotif" placeholder="Motif (séance, formation…)" aria-label="Motif du THV" autocomplete="off" style="flex:1;min-width:0"></div>
+    <button class="bt" id="bTH">Ajouter le THV</button>
     <button class="bs" id="bST" disabled>Arrêter</button>
   </div>
 </div>
@@ -82,7 +88,8 @@ textarea{height:110px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
 <div class="card">
   <h2>Tableau de bord</h2>
   <div class="row"><span>Présence totale</span><b id="dPres">0:00:00</b></div>
-  <div class="row"><span>Pauses déduites <span class="mute">(repas 30 min + excédent)</span></span><b id="dPaus">0:30:00</b></div>
+  <div class="row"><span>Temps de pause déduit <span class="mute">(20 min offertes, repas payé 30 min)</span></span><b id="dPaus">0:00:00</b></div>
+  <div class="row"><span>Pauses et repas pris</span><b id="dPau2">0:00:00</b></div>
   <div class="row"><span>Présence effective</span><b id="dEff">0:00:00</b></div>
   <div class="row"><span>Temps WO</span><b id="dWO">0:00:00</b></div>
   <div class="row"><span>Temps THV <span class="mute">(déduit de la présence)</span></span><b id="dTHV">0:00:00</b></div>
@@ -111,11 +118,11 @@ textarea{height:110px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
 <script>
 (function(){
 var KEY="suivi-wo-v1", MEAL=30*60000, FREE=20*60000, GOAL=0.9;
-var TL={WO:"WO",PAUSE:"Pause",THV:"THV"},TC={WO:"wo",PAUSE:"pa",THV:"th"},SL={WO:"WO en cours",PAUSE:"Pause en cours",THV:"THV en cours"};
+var TL={WO:"WO",PAUSE:"Pause",THV:"THV",REPAS:"Repas"},TC={WO:"wo",PAUSE:"pa",THV:"th",REPAS:"re"},SL={WO:"WO en cours",PAUSE:"Pause en cours",THV:"THV en cours",REPAS:"Repas en cours"};
 var S=load();
 function today(){var d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}
 function p2(n){return (n<10?"0":"")+n;}
-function fresh(){return {day:today(),arr:"",entries:[],run:null,history:[]};}
+function fresh(){return {day:today(),arr:"",entries:[],run:null,history:[],end:null};}
 function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&s.entries){s.history=s.history||[];return s;}}catch(e){}return fresh();}
 var storageOK=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true;}catch(e){storageOK=false;}}
@@ -130,7 +137,7 @@ function sum(type){var t=0;S.entries.forEach(function(e){if(e.type===type)t+=e.d
 function stop(){
   if(!S.run)return;
   var now=Date.now(),dur=Math.round((now-S.run.start)/1000)*1000;
-  var ref=S.run.type!=="PAUSE"?$("ref").value.trim():"";
+  var ref=S.run.type==="WO"?$("ref").value.trim():"";
   S.entries.push({type:S.run.type,ref:ref,start:S.run.start,dur:dur});
   S.run=null;$("ref").value="";save();render();
 }
@@ -141,7 +148,7 @@ function start(type){
 function rollover(){
   if(S.day===today())return;
   if(S.run){var a=S.day.split("-"),eod=new Date(+a[0],+a[1]-1,+a[2]+1).getTime(),endT=Math.min(Date.now(),eod);
-    S.entries.push({type:S.run.type,ref:S.run.type!=="PAUSE"?$("ref").value.trim():"",start:S.run.start,dur:Math.max(0,Math.round((endT-S.run.start)/1000)*1000)});S.run=null;}
+    S.entries.push({type:S.run.type,ref:S.run.type==="WO"?$("ref").value.trim():"",start:S.run.start,dur:Math.max(0,Math.round((endT-S.run.start)/1000)*1000)});S.run=null;}
   if(S.entries.length||S.arr)S.history.push({day:S.day,arr:S.arr,entries:S.entries});
   var h=S.history.slice(-60);S=fresh();S.history=h;
   $("arr").value="";$("ref").value="";save();lastN=-1;
@@ -149,15 +156,15 @@ function rollover(){
 function render(){
   rollover();
   $("stor").hidden=storageOK;var now=Date.now(),arr=arrivalMs();
-  var pres=arr===null?0:now-arr;
-  var wo=sum("WO"),pa=sum("PAUSE"),th=sum("THV");
-  if(S.run){var el=now-S.run.start;if(S.run.type==="WO")wo+=el;else if(S.run.type==="THV")th+=el;else pa+=el;}
-  var ded=MEAL+Math.max(0,pa-FREE);
+  var pres=arr===null?0:(S.end||now)-arr;
+  var wo=sum("WO"),pa=sum("PAUSE"),th=sum("THV"),re=sum("REPAS");
+  if(S.run){var el=now-S.run.start;if(S.run.type==="WO")wo+=el;else if(S.run.type==="THV")th+=el;else if(S.run.type==="REPAS")re+=el;else pa+=el;}
+  var ded=Math.max(0,pa+Math.max(0,re-MEAL)-FREE);
   var eff=Math.max(0,pres-ded-th);
   var rate=eff>0?wo/eff:0;
   var miss=Math.max(0,eff*GOAL-wo);
   $("pres").textContent=arr===null?"–:––:––":fmt(pres);
-  $("dPres").textContent=fmt(pres);$("dPaus").textContent=fmt(ded);
+  $("dPres").textContent=fmt(pres);$("dPaus").textContent=fmt(ded);$("dPau2").textContent=fmt(pa+re);
   $("dEff").textContent=fmt(eff);$("dWO").textContent=fmt(wo);$("dTHV").textContent=fmt(th);
   $("dRate").textContent=(rate*100).toFixed(1).replace(".",",")+" %";
   $("dRate").style.color=rate>=GOAL?"var(--ok)":"var(--bad)";
@@ -170,6 +177,13 @@ function render(){
     ch.textContent=fmt(now-S.run.start);
   }else{st.textContent="Aucun chrono en cours";st.className="state";ch.textContent="0:00:00";}
   $("bST").disabled=!S.run;
+  var ended=!!S.end;
+  ["bWO","bPA","bRE","bTH"].forEach(function(id){$(id).disabled=ended;});
+  if(ended)$("bST").disabled=true;
+  $("arr").disabled=ended;
+  $("bEND").textContent=ended?"Reprendre la journée":(armedEnd?"Toucher à nouveau pour terminer":"Terminer la journée");
+  var em=$("endMsg");em.hidden=!ended;
+  if(ended){var ed=new Date(S.end);em.textContent="Journée terminée à "+p2(ed.getHours())+":"+p2(ed.getMinutes())+". Le temps de présence est figé : consultez le tableau de bord, le journal et l’export.";}
   var old=$("old");
   if(!S.arr){old.hidden=false;old.textContent="Journée du "+S.day.split("-").reverse().join("/")+" : saisissez l’heure d’arrivée.";}
   else old.hidden=true;
@@ -203,7 +217,22 @@ $("arr").value=S.arr;
 $("arr").addEventListener("change",function(){S.arr=this.value;save();render();});
 $("bWO").onclick=function(){start("WO");};
 $("bPA").onclick=function(){start("PAUSE");};
-$("bTH").onclick=function(){start("THV");};
+$("bRE").onclick=function(){start("REPAS");};
+$("bTH").onclick=function(){
+  var m=parseFloat(($("thvMin").value||"").replace(",","."));
+  if(!(m>0)){$("thvMin").focus();return;}
+  S.entries.push({type:"THV",ref:$("thvMotif").value.trim(),start:Date.now(),dur:Math.round(m*60)*1000});
+  $("thvMin").value="";$("thvMotif").value="";save();lastN=-1;render();
+};
+var armedEnd=false;
+$("bEND").onclick=function(){
+  if(S.end){S.end=null;save();render();return;}
+  if(!S.arr)return;
+  if(!armedEnd){armedEnd=true;render();setTimeout(function(){armedEnd=false;render();},3500);return;}
+  armedEnd=false;
+  if(S.run)stop();
+  S.end=Date.now();save();render();
+};
 $("bST").onclick=stop;
 $("bCsv").onclick=function(){
   var rows=["Date;Type;Référence;Début;Durée"];
